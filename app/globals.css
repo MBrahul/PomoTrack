@@ -1,26 +1,129 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(html:not(.light), html:not(.light) *));
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg: #07070c;
+  --card: rgb(22 22 32 / 0.62);
+  --card-solid: #15151f;
+  --card2: rgb(255 255 255 / 0.05);
+  --line: rgb(255 255 255 / 0.08);
+  --line-strong: rgb(255 255 255 / 0.14);
+  --fg: #f1f1f6;
+  --muted: #8d8da0;
+  --accent: #f43f5e;
+  --accent-2: #fb923c;
+  --short: #10b981;
+  --short-2: #22d3ee;
+  --long: #6366f1;
+  --long-2: #a855f7;
+  --mode: var(--accent);
+  --mode-2: var(--accent-2);
+  --shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 20px 50px -20px rgb(0 0 0 / 0.6);
+  --blob-opacity: 0.32;
+  color-scheme: dark;
 }
+html.light {
+  --bg: #f5f4fa;
+  --card: rgb(255 255 255 / 0.72);
+  --card-solid: #ffffff;
+  --card2: rgb(20 20 40 / 0.045);
+  --line: rgb(20 20 50 / 0.08);
+  --line-strong: rgb(20 20 50 / 0.15);
+  --fg: #15151f;
+  --muted: #6b6b80;
+  --shadow: 0 1px 0 rgb(255 255 255 / 0.8) inset, 0 18px 40px -22px rgb(40 30 80 / 0.25);
+  --blob-opacity: 0.22;
+  color-scheme: light;
+}
+html[data-mode="short"] { --mode: var(--short); --mode-2: var(--short-2); }
+html[data-mode="long"] { --mode: var(--long); --mode-2: var(--long-2); }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  --color-bg: var(--bg);
+  --color-card: var(--card);
+  --color-card-solid: var(--card-solid);
+  --color-card2: var(--card2);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-mode: var(--mode);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html { transition: background-color 0.4s ease; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  transition: color 0.3s ease;
+}
+* { transition-property: background-color, border-color, color, fill, stroke, box-shadow; transition-duration: 0.25s; transition-timing-function: ease; }
+::selection { background: color-mix(in srgb, var(--mode) 35%, transparent); }
+
+@utility input {
+  @apply w-full rounded-xl border border-line bg-card2 px-3.5 py-2.5 text-sm outline-none placeholder:text-muted;
+  &:focus { border-color: var(--mode); box-shadow: 0 0 0 4px color-mix(in srgb, var(--mode) 18%, transparent); }
+}
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium cursor-pointer select-none disabled:opacity-50 disabled:cursor-not-allowed;
+  transition: transform 0.15s ease, filter 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+  &:active { transform: scale(0.97); }
+}
+@utility btn-primary {
+  @apply btn text-white;
+  background: linear-gradient(135deg, var(--mode), var(--mode-2));
+  box-shadow: 0 8px 24px -8px color-mix(in srgb, var(--mode) 70%, transparent);
+  &:hover { filter: brightness(1.08); box-shadow: 0 10px 30px -8px color-mix(in srgb, var(--mode) 85%, transparent); }
+}
+@utility btn-ghost {
+  @apply btn border border-line bg-card2;
+  &:hover { border-color: var(--line-strong); background: color-mix(in srgb, var(--fg) 7%, transparent); }
+}
+@utility card {
+  @apply rounded-3xl border border-line p-5;
+  background: var(--card);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  box-shadow: var(--shadow);
+}
+@utility text-gradient {
+  background: linear-gradient(120deg, var(--mode), var(--mode-2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* ambient background */
+.blob {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(90px);
+  opacity: var(--blob-opacity);
+  will-change: transform;
+  transition: background 1.2s ease;
+}
+@keyframes drift1 { 0%,100% { transform: translate(0,0) scale(1); } 50% { transform: translate(8vw,6vh) scale(1.15); } }
+@keyframes drift2 { 0%,100% { transform: translate(0,0) scale(1.1); } 50% { transform: translate(-6vw,-8vh) scale(0.95); } }
+@keyframes drift3 { 0%,100% { transform: translate(0,0); } 50% { transform: translate(4vw,-5vh); } }
+.grid-overlay {
+  background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse at 50% 0%, black 20%, transparent 70%);
+  opacity: 0.5;
+}
+
+@keyframes breathe { 0%,100% { opacity: 0.55; transform: scale(1); } 50% { opacity: 0.9; transform: scale(1.04); } }
+.breathe { animation: breathe 4s ease-in-out infinite; }
+
+kbd {
+  @apply rounded-md border border-line bg-card2 px-1.5 py-0.5 font-mono text-[10px];
+}
+
+input[type="range"] { accent-color: var(--mode); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; }
 }
