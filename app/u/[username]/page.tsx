@@ -20,7 +20,13 @@ async function getProfile(username: string): Promise<Viewed | null> {
 export async function generateMetadata({ params }: { params: Promise<{ username: string }> }): Promise<Metadata> {
   const { username } = await params;
   const p = await getProfile(username);
-  return { title: p ? `${p.name} (@${p.username}) · PomoTrack` : "Profile not found · PomoTrack" };
+  if (!p || !p.is_public) return { title: "Profile", robots: { index: false } };
+  const hours = Math.round(p.total_sec / 360) / 10;
+  return {
+    title: `${p.name} (@${p.username})`,
+    description: `${p.name} has focused ${hours} hours across ${p.total_pomos} Pomodoros on PomoTrack. See their study streak, badges and activity.`,
+    alternates: { canonical: `/u/${p.username}` },
+  };
 }
 
 export default async function PublicProfilePage({ params }: { params: Promise<{ username: string }> }) {

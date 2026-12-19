@@ -1,7 +1,9 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC = ["/login", "/signup", "/forgot-password", "/auth", "/u/", "/offline"];
+const PUBLIC = ["/login", "/signup", "/forgot-password", "/auth", "/u/", "/offline", "/pomodoro-technique", "/opengraph-image"];
+// exact-match public files/pages (SEO)
+const PUBLIC_EXACT = ["/", "/robots.txt", "/sitemap.xml"];
 
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -27,7 +29,7 @@ export async function updateSession(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   const path = request.nextUrl.pathname;
-  const isPublic = PUBLIC.some((p) => path.startsWith(p));
+  const isPublic = PUBLIC_EXACT.includes(path) || PUBLIC.some((p) => path.startsWith(p));
 
   if (!user && !isPublic) {
     const url = request.nextUrl.clone();
