@@ -22,6 +22,17 @@ interface SocialState {
 let channel: RealtimeChannel | null = null;
 const listeners = new Set<Listener>();
 
+// Only friends can message you, so the friends list (security-definer RPC) has the sender's name.
+// Profiles of other users aren't readable directly under RLS.
+const names = new Map<string, string>();
+async function senderName(id: string): Promise<string | null> {
+  if (!names.has(id)) {
+    const { data } = await createClient().rpc("my_friends");
+    (data ?? []).forEach((f: { user_id: string; username: string }) => names.set(f.user_id, f.username));
+  }
+  return names.get(id) ?? null;
+}
+
 export const useSocial = create<SocialState>((set, get) => ({
   unread: 0,
   incomingRequests: 0,
@@ -47,8 +58,8 @@ export const useSocial = create<SocialState>((set, get) => ({
         listeners.forEach((fn) => fn(m, "INSERT"));
         if (get().activeChat === m.sender_id && document.visibilityState === "visible") return;
         set({ unread: get().unread + 1 });
-        sb.from("profiles").select("name, username").eq("id", m.sender_id).maybeSingle().then(({ data }) =>
-          toast({ icon: "💬", kind: "info", title: data?.name || data?.username || "New message", body: m.body.slice(0, 90) }));
+        senderName(m.sender_id).then((name) =>
+          toast({ icon: "💬", kind: "info", title: name ?? "New message", body: m.body.slice(0, 90) }));
       })
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages", filter: `sender_id=eq.${userId}` }, (p) => {
         listeners.forEach((fn) => fn(p.new as ChatMessage, "INSERT"));
