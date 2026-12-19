@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowLeft, CheckCheck, Check, MessageCircle, Send, UserPlus, X } from "lucide-react";
 import { PeopleSearch } from "@/components/PeopleSearch";
+import { FriendButton, type Relation } from "@/components/FriendButton";
 import { createClient } from "@/lib/supabase/client";
 import { useData } from "@/stores/data";
 import { useSocial, type ChatMessage } from "@/stores/social";
@@ -12,7 +13,8 @@ import { LevelAvatar } from "@/components/LevelAvatar";
 import { toast } from "@/stores/toast";
 
 type Convo = { user_id: string; name: string; username: string; avatar_url: string | null; xp: number;
-  last_body: string | null; last_at: string | null; last_from_me: boolean | null; unread: number };
+  last_body: string | null; last_at: string | null; last_from_me: boolean | null; unread: number;
+  is_friend: boolean; relation: Relation };
 
 const PAGE = 50;
 
@@ -248,12 +250,20 @@ function ChatInner() {
                 </AnimatePresence>
               )}
           </div>
-          <form onSubmit={send} className="flex items-end gap-2 border-t border-line p-3">
-            <textarea value={text} onChange={(e) => setText(e.target.value)} rows={1} maxLength={2000} placeholder={`Message ${peer.name}`}
-              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(e); } }}
-              className="input max-h-32 min-h-10 flex-1 resize-none !py-2" />
-            <button className="btn-primary h-10 w-10 !p-0" disabled={!text.trim() || sending} aria-label="Send"><Send size={16} /></button>
-          </form>
+          {peer.is_friend ? (
+            <form onSubmit={send} className="flex items-end gap-2 border-t border-line p-3">
+              <textarea value={text} onChange={(e) => setText(e.target.value)} rows={1} maxLength={2000} placeholder={`Message ${peer.name}`}
+                onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(e); } }}
+                className="input max-h-32 min-h-10 flex-1 resize-none !py-2" />
+              <button className="btn-primary h-10 w-10 !p-0" disabled={!text.trim() || sending} aria-label="Send"><Send size={16} /></button>
+            </form>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-card2 px-4 py-3">
+              <p className="text-sm text-muted">You&apos;re no longer friends. Chat history is kept, but you can&apos;t send new messages.</p>
+              <FriendButton compact userId={peer.user_id} username={peer.username} relation={peer.relation}
+                onChange={(r) => { if (r === "friend") loadConvos(); else setConvos((l) => l?.map((c) => (c.user_id === peer.user_id ? { ...c, relation: r } : c)) ?? null); }} />
+            </div>
+          )}
         </>
       )}
     </div>
