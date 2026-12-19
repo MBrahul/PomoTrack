@@ -3,7 +3,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { BarChart3, CheckSquare, Settings as Cog, Timer, LogOut, Trophy, Users, UserRound, Globe, WifiOff, DoorOpen } from "lucide-react";
+import { BarChart3, CheckSquare, Settings as Cog, Timer, LogOut, Trophy, Users, UserRound, Globe, WifiOff, DoorOpen, MessageCircle } from "lucide-react";
+import { useSocial } from "@/stores/social";
 import { useData } from "@/stores/data";
 import { TimerEngine } from "@/components/TimerEngine";
 import { Backdrop } from "@/components/Backdrop";
@@ -21,11 +22,13 @@ const NAV = [
   { href: "/tasks", label: "Tasks", icon: CheckSquare },
   { href: "/rooms", label: "Rooms", icon: DoorOpen },
   { href: "/stats", label: "Stats", icon: BarChart3 },
+  { href: "/chat", label: "Chat", icon: MessageCircle },
   { href: "/leaderboard", label: "Ranks", icon: Trophy },
 ];
 
 function UserMenu() {
   const { profile, email } = useData();
+  const requests = useSocial((s) => s.incomingRequests);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const path = usePathname();
@@ -38,7 +41,7 @@ function UserMenu() {
   const info = levelInfo(profile?.xp ?? 0);
   const items = [
     { href: "/profile", label: "Profile & badges", icon: UserRound },
-    { href: "/friends", label: "Friends", icon: Users },
+    { href: "/friends", label: requests ? `Friends · ${requests} new` : "Friends", icon: Users },
     ...(profile?.public_profile ? [{ href: `/u/${profile.username}`, label: "Public page", icon: Globe }] : []),
     { href: "/settings", label: "Settings", icon: Cog },
   ];
@@ -86,7 +89,14 @@ function UserMenu() {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
-  const { loaded, load, settings, updateSettings, offline } = useData();
+  const { loaded, load, settings, updateSettings, offline, userId } = useData();
+  const unread = useSocial((s) => s.unread);
+  useEffect(() => {
+    if (!userId) return;
+    useSocial.getState().start(userId);
+    return () => useSocial.getState().stop();
+  }, [userId]);
+  const badge = (href: string) => (href === "/chat" ? unread : 0);
   const [online, setOnline] = useState(true);
 
   useEffect(() => {
@@ -131,6 +141,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Link key={href} href={href} className={`relative flex items-center gap-2 rounded-xl px-3 py-1.5 text-sm ${active ? "text-fg" : "text-muted hover:text-fg"}`}>
                   {active && <motion.span layoutId="nav-pill" className="absolute inset-0 rounded-xl border border-line bg-card-solid shadow-sm" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
                   <Icon size={15} className="relative" />
+                  {badge(href) > 0 && <span className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full px-1 text-center text-[10px] font-semibold leading-4 text-white" style={{ background: "var(--mode)" }}>{badge(href) > 9 ? "9+" : badge(href)}</span>}
                   <span className="relative hidden md:inline">{label}</span>
                 </Link>
               );
@@ -171,6 +182,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Link key={href} href={href} className={`relative flex flex-1 flex-col items-center gap-0.5 rounded-xl py-1.5 text-[10px] ${active ? "text-fg" : "text-muted"}`}>
               {active && <motion.span layoutId="mnav-pill" className="absolute inset-0 rounded-xl bg-card2" />}
               <Icon size={18} className="relative" />
+              {badge(href) > 0 && <span className="absolute right-1/4 top-0.5 min-w-4 rounded-full px-1 text-center text-[10px] font-semibold leading-4 text-white" style={{ background: "var(--mode)" }}>{badge(href) > 9 ? "9+" : badge(href)}</span>}
               <span className="relative">{label}</span>
             </Link>
           );

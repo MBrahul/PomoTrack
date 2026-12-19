@@ -24,6 +24,7 @@ export interface Profile {
   username: string;
   xp: number;
   public_profile: boolean;
+  discoverable: boolean;
   invite_code: string;
 }
 

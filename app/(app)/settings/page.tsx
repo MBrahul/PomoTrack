@@ -130,6 +130,7 @@ export default function SettingsPage() {
       <motion.section variants={{ h: { opacity: 0, y: 12 }, s: { opacity: 1, y: 0 } }} className="card space-y-3">
         <h2 className="flex items-center gap-2 font-medium"><Trophy size={16} className="text-mode" /> Leaderboard</h2>
         <Toggle label="Show me on the public leaderboard" checked={profile?.show_on_leaderboard ?? true} onChange={(v) => updateProfile({ show_on_leaderboard: v })} />
+        <Toggle label="Let people find me by name in search" checked={profile?.discoverable ?? true} onChange={(v) => updateProfile({ discoverable: v })} />
         <p className="text-xs text-muted">Only your name, avatar and focus totals are shown. When hidden, only you can see your rank.</p>
       </motion.section>
 

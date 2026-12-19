@@ -3,12 +3,31 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, Copy, RefreshCw, UserPlus, Users, Link2, UserMinus, Trophy } from "lucide-react";
+import { Check, Copy, RefreshCw, UserPlus, Users, Link2, UserMinus, Trophy, Search, MessageCircle, Inbox } from "lucide-react";
+import { FriendButton, type Relation } from "@/components/FriendButton";
+import { useSocial } from "@/stores/social";
 import { createClient } from "@/lib/supabase/client";
 import { useData } from "@/stores/data";
 import { LevelAvatar } from "@/components/LevelAvatar";
 import { toast } from "@/stores/toast";
 import { levelInfo } from "@/lib/level";
+
+type Person = { user_id: string; name: string; username: string; avatar_url: string | null; xp: number };
+type Req = Person & { direction: "incoming" | "outgoing"; created_at: string };
+type Hit = Person & { relation: Relation };
+
+function PersonRow({ p, right }: { p: Person; right: React.ReactNode }) {
+  return (
+    <div className="flex items-center gap-3 py-2">
+      <LevelAvatar name={p.name} url={p.avatar_url} xp={p.xp} seed={p.user_id} size={38} />
+      <Link href={`/u/${p.username}`} className="min-w-0 flex-1 hover:text-mode">
+        <div className="truncate text-sm font-medium">{p.name}</div>
+        <div className="truncate text-xs text-muted">@{p.username} · Level {levelInfo(p.xp).level}</div>
+      </Link>
+      {right}
+    </div>
+  );
+}
 
 type Friend = { user_id: string; name: string; username: string; avatar_url: string | null; xp: number; public_profile: boolean; week_sec: number; since: string };
 
@@ -24,6 +43,24 @@ function FriendsInner() {
     createClient().rpc("my_friends").then(({ data }) => setFriends((data ?? []).map((f: Friend) => ({ ...f, week_sec: Number(f.week_sec) }))));
   }, []);
   useEffect(load, [load]);
+
+  const [q, setQ] = useState("");
+  const [hits, setHits] = useState<Hit[] | null>(null);
+  const [requests, setRequests] = useState<Req[]>([]);
+  const incomingCount = useSocial((s) => s.incomingRequests);
+  const loadRequests = useCallback(() => {
+    createClient().rpc("my_friend_requests").then(({ data }) => setRequests(data ?? []));
+  }, []);
+  useEffect(loadRequests, [loadRequests, incomingCount]);
+  useEffect(() => {
+    const term = q.trim();
+    if (term.length < 2) { setHits(null); return; }
+    const id = setTimeout(() => {
+      createClient().rpc("search_users", { p_query: term }).then(({ data }) => setHits(data ?? []));
+    }, 250);
+    return () => clearTimeout(id);
+  }, [q]);
+  const onRelChange = (r: Relation) => { if (r === "friend") load(); loadRequests(); };
 
   async function add(e?: React.FormEvent) {
     e?.preventDefault();
@@ -85,6 +122,37 @@ function FriendsInner() {
         </form>
       </div>
 
+      <div className="card">
+        <label className="relative block">
+          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+          <input className="input !pl-9" placeholder="Search by name, @username or invite code" value={q} onChange={(e) => setQ(e.target.value)} />
+        </label>
+        {hits !== null && (
+          <div className="mt-2 divide-y divide-line">
+            {hits.length === 0 ? <p className="py-4 text-center text-sm text-muted">No one found. Try their exact @username or invite code.</p>
+              : hits.map((h) => (
+                <PersonRow key={h.user_id} p={h} right={<FriendButton compact userId={h.user_id} username={h.username} relation={h.relation} onChange={onRelChange} />} />
+              ))}
+          </div>
+        )}
+      </div>
+
+      {requests.length > 0 && (
+        <div className="card">
+          <h2 className="flex items-center gap-2 font-medium"><Inbox size={16} className="text-mode" /> Friend requests</h2>
+          <div className="mt-2 divide-y divide-line">
+            {requests.map((r) => (
+              <PersonRow key={r.user_id + r.direction} p={r} right={
+                <div className="flex items-center gap-2">
+                  {r.direction === "outgoing" && <span className="hidden text-xs text-muted sm:inline">sent</span>}
+                  <FriendButton compact userId={r.user_id} username={r.username} relation={r.direction} onChange={onRelChange} />
+                </div>
+              } />
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="flex items-center justify-between">
         <h2 className="font-medium">Your friends {friends && <span className="text-muted">· {friends.length}</span>}</h2>
         <Link href="/leaderboard?scope=friends" className="flex items-center gap-1.5 text-sm text-mode hover:underline"><Trophy size={14} /> Friends leaderboard</Link>
@@ -96,7 +164,7 @@ function FriendsInner() {
         <div className="card py-12 text-center">
           <div className="text-5xl">👋</div>
           <p className="mt-3 font-medium">No friends yet</p>
-          <p className="mt-1 text-sm text-muted">Share your invite link and study together.</p>
+          <p className="mt-1 text-sm text-muted">Search for people above, or share your invite link.</p>
         </div>
       ) : (
         <ul className="space-y-2">
@@ -106,15 +174,14 @@ function FriendsInner() {
                 className="card group flex items-center gap-3 !rounded-2xl !py-3">
                 <LevelAvatar name={f.name} url={f.avatar_url} xp={f.xp} seed={f.user_id} size={44} />
                 <div className="min-w-0 flex-1">
-                  {f.public_profile ? (
-                    <Link href={`/u/${f.username}`} className="truncate font-medium hover:text-mode">{f.name}</Link>
-                  ) : <div className="truncate font-medium">{f.name}</div>}
+                  <Link href={`/u/${f.username}`} className="truncate font-medium hover:text-mode">{f.name}</Link>
                   <div className="text-xs text-muted">@{f.username} · Level {levelInfo(f.xp).level}</div>
                 </div>
                 <div className="text-right">
                   <div className="font-semibold tabular-nums">{(f.week_sec / 3600).toFixed(1)}h</div>
                   <div className="text-xs text-muted">this week</div>
                 </div>
+                <Link href={`/chat?u=${f.username}`} title="Message" className="rounded-lg p-2 text-muted hover:bg-card2 hover:text-mode"><MessageCircle size={16} /></Link>
                 <button onClick={() => remove(f)} title="Remove friend" className="rounded-lg p-2 text-muted opacity-0 hover:bg-red-500/10 hover:text-red-500 group-hover:opacity-100 cursor-pointer">
                   <UserMinus size={16} />
                 </button>
