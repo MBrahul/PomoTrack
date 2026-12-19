@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { BarChart3, CheckSquare, Settings as Cog, Timer, LogOut, Trophy, Users, UserRound, Globe, WifiOff, DoorOpen, MessageCircle, ShieldCheck } from "lucide-react";
 import { useSocial } from "@/stores/social";
+import { NotificationBell } from "@/components/NotificationBell";
 import { useData } from "@/stores/data";
 import { TimerEngine } from "@/components/TimerEngine";
 import { Backdrop } from "@/components/Backdrop";
@@ -151,6 +152,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </nav>
           <div className="flex items-center gap-2">
             <ThemeToggle value={settings.theme} onChange={(t) => updateSettings({ theme: t })} />
+            {loaded && <NotificationBell />}
             {loaded && <UserMenu />}
           </div>
         </div>

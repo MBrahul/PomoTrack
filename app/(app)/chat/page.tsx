@@ -3,7 +3,8 @@ import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowLeft, CheckCheck, Check, MessageCircle, Send, UserPlus } from "lucide-react";
+import { ArrowLeft, CheckCheck, Check, MessageCircle, Send, UserPlus, X } from "lucide-react";
+import { PeopleSearch } from "@/components/PeopleSearch";
 import { createClient } from "@/lib/supabase/client";
 import { useData } from "@/stores/data";
 import { useSocial, type ChatMessage } from "@/stores/social";
@@ -34,6 +35,7 @@ function ChatInner() {
   const [loadingThread, setLoadingThread] = useState(false);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
+  const [adding, setAdding] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
 
@@ -145,7 +147,20 @@ function ChatInner() {
 
   const list = (
     <div className={`card flex flex-col !p-0 ${selected ? "hidden md:flex" : "flex"}`}>
-      <div className="border-b border-line px-4 py-3 font-medium">Messages</div>
+      <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
+        <span className="font-medium">Messages</span>
+        <button onClick={() => setAdding((a) => !a)} title="Add a friend"
+          className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs cursor-pointer ${adding ? "bg-card2 text-fg" : "text-muted hover:bg-card2 hover:text-fg"}`}>
+          {adding ? <X size={14} /> : <UserPlus size={14} />} {adding ? "Close" : "Add friend"}
+        </button>
+      </div>
+      <AnimatePresence initial={false}>
+        {adding && (
+          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden border-b border-line">
+            <div className="max-h-72 overflow-y-auto p-3"><PeopleSearch compact autoFocus onChange={(r) => { if (r === "friend") loadConvos(); }} /></div>
+          </motion.div>
+        )}
+      </AnimatePresence>
       <div className="flex-1 overflow-y-auto">
         {convos === null ? (
           <div className="space-y-2 p-3">{[0, 1, 2].map((i) => <div key={i} className="h-14 animate-pulse rounded-xl bg-card2" />)}</div>
@@ -153,7 +168,7 @@ function ChatInner() {
           <div className="p-6 text-center text-sm text-muted">
             <div className="text-4xl">💬</div>
             <p className="mt-2">Add friends to start chatting.</p>
-            <Link href="/friends" className="btn-primary mt-4 !py-2"><UserPlus size={14} /> Find friends</Link>
+            <button onClick={() => setAdding(true)} className="btn-primary mt-4 !py-2"><UserPlus size={14} /> Find friends</button>
           </div>
         ) : (
           convos.map((c) => (

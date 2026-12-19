@@ -51,7 +51,7 @@ export function QuickDurations() {
       <AnimatePresence>
         {open && (
           <motion.div initial={{ opacity: 0, y: -6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6, scale: 0.97 }}
-            className="card absolute right-0 top-12 z-30 w-72 !p-4 shadow-xl">
+            className="card absolute right-0 top-12 z-30 w-72 !bg-card-solid !p-4 shadow-xl">
             <div className="mb-3 flex gap-2">
               {PRESETS.map((p) => {
                 const active = p.focus_min === settings.focus_min && p.short_min === settings.short_min && p.long_min === settings.long_min;

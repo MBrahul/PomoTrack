@@ -72,7 +72,7 @@ export const useSocial = create<SocialState>((set, get) => ({
       })
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "friend_requests", filter: `to_id=eq.${userId}` }, () => {
         set({ incomingRequests: get().incomingRequests + 1 });
-        toast({ icon: "👋", kind: "info", title: "New friend request", body: "Open Friends to respond." });
+        toast({ icon: "👋", kind: "info", title: "New friend request", body: "Tap the 🔔 at the top to respond." });
       })
       .on("postgres_changes", { event: "DELETE", schema: "public", table: "friend_requests" }, () => get().refresh())
       .subscribe();

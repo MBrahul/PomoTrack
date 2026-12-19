@@ -3,8 +3,9 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, Copy, RefreshCw, UserPlus, Users, Link2, UserMinus, Trophy, Search, MessageCircle, Inbox } from "lucide-react";
+import { Check, Copy, RefreshCw, UserPlus, Users, Link2, UserMinus, Trophy, MessageCircle, Inbox } from "lucide-react";
 import { FriendButton, type Relation } from "@/components/FriendButton";
+import { PeopleSearch } from "@/components/PeopleSearch";
 import { useSocial } from "@/stores/social";
 import { createClient } from "@/lib/supabase/client";
 import { useData } from "@/stores/data";
@@ -14,7 +15,6 @@ import { levelInfo } from "@/lib/level";
 
 type Person = { user_id: string; name: string; username: string; avatar_url: string | null; xp: number };
 type Req = Person & { direction: "incoming" | "outgoing"; created_at: string };
-type Hit = Person & { relation: Relation };
 
 function PersonRow({ p, right }: { p: Person; right: React.ReactNode }) {
   return (
@@ -44,22 +44,12 @@ function FriendsInner() {
   }, []);
   useEffect(load, [load]);
 
-  const [q, setQ] = useState("");
-  const [hits, setHits] = useState<Hit[] | null>(null);
   const [requests, setRequests] = useState<Req[]>([]);
   const incomingCount = useSocial((s) => s.incomingRequests);
   const loadRequests = useCallback(() => {
     createClient().rpc("my_friend_requests").then(({ data }) => setRequests(data ?? []));
   }, []);
   useEffect(loadRequests, [loadRequests, incomingCount]);
-  useEffect(() => {
-    const term = q.trim();
-    if (term.length < 2) { setHits(null); return; }
-    const id = setTimeout(() => {
-      createClient().rpc("search_users", { p_query: term }).then(({ data }) => setHits(data ?? []));
-    }, 250);
-    return () => clearTimeout(id);
-  }, [q]);
   const onRelChange = (r: Relation) => { if (r === "friend") load(); loadRequests(); };
 
   async function add(e?: React.FormEvent) {
@@ -123,18 +113,7 @@ function FriendsInner() {
       </div>
 
       <div className="card">
-        <label className="relative block">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-          <input className="input !pl-9" placeholder="Search by name, @username or invite code" value={q} onChange={(e) => setQ(e.target.value)} />
-        </label>
-        {hits !== null && (
-          <div className="mt-2 divide-y divide-line">
-            {hits.length === 0 ? <p className="py-4 text-center text-sm text-muted">No one found. Try their exact @username or invite code.</p>
-              : hits.map((h) => (
-                <PersonRow key={h.user_id} p={h} right={<FriendButton compact userId={h.user_id} username={h.username} relation={h.relation} onChange={onRelChange} />} />
-              ))}
-          </div>
-        )}
+        <PeopleSearch onChange={onRelChange} />
       </div>
 
       {requests.length > 0 && (
