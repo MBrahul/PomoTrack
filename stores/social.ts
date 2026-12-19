@@ -12,7 +12,11 @@ interface SocialState {
   unread: number;
   isAdmin: boolean;
   incomingRequests: number;
+  mentions: number; // unread notifications
+  clearMentions: () => void;
   activeChat: string | null; // user id of the open conversation (suppresses toasts)
+  activeRoom: string | null;
+  setActiveRoom: (id: string | null) => void;
   refresh: () => Promise<void>;
   start: (userId: string) => void;
   stop: () => void;
@@ -38,7 +42,16 @@ export const useSocial = create<SocialState>((set, get) => ({
   unread: 0,
   isAdmin: false,
   incomingRequests: 0,
+  mentions: 0,
+  clearMentions() {
+    set({ mentions: 0 });
+    createClient().rpc("mark_notifications_read");
+  },
   activeChat: null,
+  activeRoom: null,
+  setActiveRoom(id) {
+    set({ activeRoom: id });
+  },
   async refresh() {
     const sb = createClient();
     const [{ data: me }, { data: reqs }] = await Promise.all([
@@ -46,9 +59,11 @@ export const useSocial = create<SocialState>((set, get) => ({
       sb.rpc("my_friend_requests"),
     ]);
     if (!me.user) return;
-    const { count } = await sb.from("messages").select("id", { count: "exact", head: true })
-      .eq("recipient_id", me.user.id).is("read_at", null);
-    set({ unread: count ?? 0, incomingRequests: (reqs ?? []).filter((r: { direction: string }) => r.direction === "incoming").length });
+    const [{ count }, { count: mentions }] = await Promise.all([
+      sb.from("messages").select("id", { count: "exact", head: true }).eq("recipient_id", me.user.id).is("read_at", null),
+      sb.from("notifications").select("id", { count: "exact", head: true }).eq("user_id", me.user.id).is("read_at", null),
+    ]);
+    set({ unread: count ?? 0, mentions: mentions ?? 0, incomingRequests: (reqs ?? []).filter((r: { direction: string }) => r.direction === "incoming").length });
   },
   start(userId) {
     if (channel) return;
@@ -75,6 +90,13 @@ export const useSocial = create<SocialState>((set, get) => ({
         toast({ icon: "👋", kind: "info", title: "New friend request", body: "Tap the 🔔 at the top to respond." });
       })
       .on("postgres_changes", { event: "DELETE", schema: "public", table: "friend_requests" }, () => get().refresh())
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` }, (p) => {
+        const n = p.new as { actor_name: string; room_name: string | null; room_id: string | null; body: string };
+        set({ mentions: get().mentions + 1 });
+        // no pop-up if you're already looking at that room
+        if (n.room_id && get().activeRoom === n.room_id && document.visibilityState === "visible") return;
+        toast({ icon: "📣", kind: "info", title: `${n.actor_name} mentioned you${n.room_name ? ` in ${n.room_name}` : ""}`, body: n.body.slice(0, 90) }, 7000);
+      })
       .subscribe();
   },
   stop() {

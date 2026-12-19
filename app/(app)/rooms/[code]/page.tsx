@@ -80,6 +80,11 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
   }, [baseRoom?.id, userId, sb]);
 
   useEffect(() => {
+    useSocial.getState().setActiveRoom(baseRoom?.id ?? null);
+    return () => useSocial.getState().setActiveRoom(null);
+  }, [baseRoom?.id]);
+
+  useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(id);
   }, []);

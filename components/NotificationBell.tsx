@@ -9,6 +9,7 @@ import { useSocial } from "@/stores/social";
 import { FriendButton } from "@/components/FriendButton";
 import { LevelAvatar } from "@/components/LevelAvatar";
 
+type Note = { id: number; actor_name: string; actor_username: string; room_code: string | null; room_name: string | null; body: string; created_at: string; read_at: string | null };
 type Req = { user_id: string; name: string; username: string; avatar_url: string | null; xp: number; direction: string; created_at: string };
 
 function ago(iso: string) {
@@ -20,7 +21,10 @@ function ago(iso: string) {
 }
 
 export function NotificationBell() {
-  const count = useSocial((s) => s.incomingRequests);
+  const requests = useSocial((s) => s.incomingRequests);
+  const mentions = useSocial((s) => s.mentions);
+  const count = requests + mentions;
+  const [notes, setNotes] = useState<Note[] | null>(null);
   const [open, setOpen] = useState(false);
   const [reqs, setReqs] = useState<Req[] | null>(null);
   const ref = useRef<HTMLDivElement>(null);
@@ -31,7 +35,15 @@ export function NotificationBell() {
       setReqs(((data ?? []) as Req[]).filter((r) => r.direction === "incoming")));
   }, []);
 
-  useEffect(() => { if (open) load(); }, [open, count, load]);
+  useEffect(() => { if (open) load(); }, [open, requests, load]);
+  useEffect(() => {
+    if (!open) return;
+    createClient().from("notifications").select("*").order("created_at", { ascending: false }).limit(15)
+      .then(({ data }) => {
+        setNotes((data as Note[]) ?? []);
+        if (useSocial.getState().mentions) useSocial.getState().clearMentions();
+      });
+  }, [open, mentions]);
   useEffect(() => setOpen(false), [path]);
   useEffect(() => {
     if (!open) return;
@@ -44,7 +56,7 @@ export function NotificationBell() {
 
   return (
     <div ref={ref} className="relative">
-      <button onClick={() => setOpen((o) => !o)} aria-label={count ? `${count} new friend request${count > 1 ? "s" : ""}` : "Notifications"}
+      <button onClick={() => setOpen((o) => !o)} aria-label={count ? `${count} new notification${count > 1 ? "s" : ""}` : "Notifications"}
         className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-line bg-card2 text-muted hover:text-fg cursor-pointer">
         <motion.span key={count} animate={count ? { rotate: [0, -14, 12, -8, 0] } : {}} transition={{ duration: 0.6 }}><Bell size={17} /></motion.span>
         {count > 0 && (
@@ -58,17 +70,19 @@ export function NotificationBell() {
           <motion.div initial={{ opacity: 0, y: -6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6, scale: 0.97 }}
             className="card absolute right-0 top-12 z-40 w-80 !bg-card-solid !p-0 shadow-xl backdrop-blur-none">
             <div className="flex items-center justify-between border-b border-line px-4 py-3">
-              <span className="font-medium">Friend requests</span>
-              <Link href="/friends" className="text-xs text-mode hover:underline">See all</Link>
+              <span className="font-medium">Notifications</span>
+              <Link href="/friends" className="text-xs text-mode hover:underline">Friends</Link>
             </div>
-            <div className="max-h-80 overflow-y-auto">
-              {reqs === null ? <div className="space-y-2 p-3">{[0, 1].map((i) => <div key={i} className="h-12 animate-pulse rounded-xl bg-card2" />)}</div>
-                : reqs.length === 0 ? (
+            <div className="max-h-[26rem] overflow-y-auto">
+              {reqs === null || notes === null ? <div className="space-y-2 p-3">{[0, 1].map((i) => <div key={i} className="h-12 animate-pulse rounded-xl bg-card2" />)}</div>
+                : reqs.length === 0 && notes.length === 0 ? (
                   <div className="px-4 py-8 text-center text-sm text-muted">
                     <div className="text-3xl">🔔</div>
                     <p className="mt-2">You&apos;re all caught up</p>
                   </div>
-                ) : reqs.map((r) => (
+                ) : <>
+                {reqs.length > 0 && <p className="px-4 pt-3 text-[11px] font-medium uppercase tracking-wider text-muted">Friend requests</p>}
+                {reqs.map((r) => (
                   <div key={r.user_id} className="flex items-center gap-3 px-4 py-3">
                     <LevelAvatar name={r.name} url={r.avatar_url} xp={r.xp} seed={r.user_id} size={36} />
                     <Link href={`/u/${r.username}`} className="min-w-0 flex-1 hover:text-mode">
@@ -79,6 +93,20 @@ export function NotificationBell() {
                       onChange={(rel) => { if (rel !== "incoming") setReqs((l) => l?.filter((x) => x.user_id !== r.user_id) ?? l); }} />
                   </div>
                 ))}
+                {notes.length > 0 && <p className="px-4 pt-3 text-[11px] font-medium uppercase tracking-wider text-muted">Mentions</p>}
+                {notes.map((n) => (
+                  <Link key={n.id} href={n.room_code ? `/rooms/${n.room_code}` : "#"}
+                    className={`flex gap-3 px-4 py-3 hover:bg-card2 ${n.read_at ? "" : "bg-[color-mix(in_srgb,var(--mode)_8%,transparent)]"}`}>
+                    <span className="mt-0.5 text-lg">📣</span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm"><span className="font-medium">{n.actor_name}</span> <span className="text-muted">mentioned you in</span> <span className="font-medium">{n.room_name ?? "a room"}</span></p>
+                      <p className="truncate text-xs text-muted">&ldquo;{n.body}&rdquo;</p>
+                      <p className="mt-0.5 text-[11px] text-muted">{ago(n.created_at)}</p>
+                    </div>
+                    {!n.read_at && <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-red-500" />}
+                  </Link>
+                ))}
+                </>}
             </div>
           </motion.div>
         )}
