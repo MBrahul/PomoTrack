@@ -152,7 +152,8 @@ function ChatInner() {
       <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
         <span className="font-medium">Messages</span>
         <button onClick={() => setAdding((a) => !a)} title="Add a friend"
-          className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs cursor-pointer ${adding ? "bg-card2 text-fg" : "text-muted hover:bg-card2 hover:text-fg"}`}>
+          className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold cursor-pointer transition-transform hover:scale-105 active:scale-95 ${adding ? "border border-line bg-card2 text-fg" : "text-white shadow-md"}`}
+          style={adding ? undefined : { background: "linear-gradient(135deg, var(--mode), var(--mode-2))", boxShadow: "0 6px 16px -6px var(--mode)" }}>
           {adding ? <X size={14} /> : <UserPlus size={14} />} {adding ? "Close" : "Add friend"}
         </button>
       </div>
