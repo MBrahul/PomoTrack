@@ -16,6 +16,10 @@ export interface Room {
   cycle: number;
   updated_at: string;
   created_at: string;
+  is_public: boolean;
+  description: string | null;
+  emoji: string | null;
+  anchor_at: string;
 }
 
 export const roomDuration = (r: Pick<Room, "focus_min" | "short_min" | "long_min">, mode: Mode) =>
@@ -28,4 +32,33 @@ export function roomNext(r: Room): { mode: Mode; cycle: number } {
   if (r.mode !== "focus") return { mode: "focus", cycle: r.cycle };
   const cycle = r.cycle + 1;
   return cycle >= r.long_every ? { mode: "long", cycle: 0 } : { mode: "short", cycle };
+}
+
+/**
+ * Public rooms are always live: the current phase is a pure function of the clock,
+ * so every visitor computes the same timer with no host and no database writes.
+ */
+export function livePhase(r: Pick<Room, "focus_min" | "short_min" | "long_min" | "long_every" | "anchor_at">, now = Date.now()) {
+  const phases: Mode[] = [];
+  for (let i = 0; i < r.long_every; i++) phases.push("focus", i === r.long_every - 1 ? "long" : "short");
+  const lens = phases.map((m) => roomDuration(r, m));
+  const total = lens.reduce((a, b) => a + b, 0);
+  const anchor = new Date(r.anchor_at).getTime();
+  const elapsed = (((now - anchor) % total) + total) % total;
+  let acc = 0;
+  for (let i = 0; i < phases.length; i++) {
+    if (elapsed < acc + lens[i]) {
+      const endsAt = now + (acc + lens[i] - elapsed);
+      return { mode: phases[i], cycle: Math.floor(i / 2) + (phases[i] === "focus" ? 0 : 1), endsAt, index: i };
+    }
+    acc += lens[i];
+  }
+  return { mode: "focus" as Mode, cycle: 0, endsAt: now + lens[0], index: 0 };
+}
+
+/** The room as it is right now: public rooms get their clock-derived state. */
+export function liveRoom(r: Room, now = Date.now()): Room {
+  if (!r.is_public) return r;
+  const p = livePhase(r, now);
+  return { ...r, mode: p.mode, cycle: p.cycle % r.long_every, status: "running", ends_at: new Date(p.endsAt).toISOString(), remaining_ms: p.endsAt - now };
 }

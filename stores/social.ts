@@ -10,6 +10,7 @@ type Listener = (m: ChatMessage, kind: "INSERT" | "UPDATE") => void;
 
 interface SocialState {
   unread: number;
+  isAdmin: boolean;
   incomingRequests: number;
   activeChat: string | null; // user id of the open conversation (suppresses toasts)
   refresh: () => Promise<void>;
@@ -35,6 +36,7 @@ async function senderName(id: string): Promise<string | null> {
 
 export const useSocial = create<SocialState>((set, get) => ({
   unread: 0,
+  isAdmin: false,
   incomingRequests: 0,
   activeChat: null,
   async refresh() {
@@ -52,6 +54,7 @@ export const useSocial = create<SocialState>((set, get) => ({
     if (channel) return;
     get().refresh();
     const sb = createClient();
+    sb.rpc("is_admin").then(({ data }) => set({ isAdmin: !!data }));
     channel = sb.channel(`social:${userId}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages", filter: `recipient_id=eq.${userId}` }, (p) => {
         const m = p.new as ChatMessage;

@@ -3,7 +3,7 @@ import { use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowLeft, Check, Copy, Crown, LogOut, Pause, Play, RotateCcw, Settings2, SkipForward, Trash2, Users } from "lucide-react";
+import { ArrowLeft, Check, Copy, Crown, LogOut, Pause, Play, RotateCcw, Settings2, SkipForward, Trash2, Users, Radio } from "lucide-react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { useData } from "@/stores/data";
@@ -11,7 +11,9 @@ import { toast } from "@/stores/toast";
 import { saveSession } from "@/lib/sessionQueue";
 import { playSound } from "@/lib/sound";
 import { MODE_LABEL, type Mode } from "@/lib/types";
-import { roomDuration, roomNext, roomRemaining, type Room } from "@/lib/rooms";
+import { liveRoom, roomDuration, roomNext, roomRemaining, type Room } from "@/lib/rooms";
+import { RoomChat } from "@/components/RoomChat";
+import { useSocial } from "@/stores/social";
 import { LevelAvatar } from "@/components/LevelAvatar";
 import { fmt } from "@/components/TimerEngine";
 
@@ -22,17 +24,21 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
   const router = useRouter();
   const { userId, profile, settings } = useData();
   const sb = useMemo(() => createClient(), []);
-  const [room, setRoom] = useState<Room | null>(null);
+  const [baseRoom, setRoom] = useState<Room | null>(null);
+  const [now, setNow] = useState(() => Date.now());
   const [error, setError] = useState("");
   const [peers, setPeers] = useState<Peer[]>([]);
-  const [now, setNow] = useState(() => Date.now());
   const [copied, setCopied] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const joinedAt = useRef(Date.now());
   const advancedFor = useRef<string | null>(null);
   const channel = useRef<RealtimeChannel | null>(null);
 
-  const isHost = room?.owner_id === userId;
+  const isAdmin = useSocial((s) => s.isAdmin);
+  const room = useMemo(() => (baseRoom ? liveRoom(baseRoom, now) : null), [baseRoom, now]);
+  const isPublic = !!room?.is_public;
+  const isHost = !isPublic && room?.owner_id === userId;
+  const canDelete = isHost || (isPublic && isAdmin);
 
   const fetchRoom = useCallback(async () => {
     const { data } = await sb.from("rooms").select("*").eq("code", code.toUpperCase()).maybeSingle();
@@ -52,7 +58,8 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
 
   // realtime: room row changes + presence
   useEffect(() => {
-    if (!room?.id || !userId || !profile) return;
+    if (!baseRoom?.id || !userId || !profile) return;
+    const room = baseRoom;
     const ch = sb.channel(`room:${room.id}`, { config: { presence: { key: userId } } });
     ch.on("postgres_changes", { event: "UPDATE", schema: "public", table: "rooms", filter: `id=eq.${room.id}` }, (p) => setRoom(p.new as Room))
       .on("postgres_changes", { event: "DELETE", schema: "public", table: "rooms", filter: `id=eq.${room.id}` }, () => { toast({ title: "The host closed this room" }); router.push("/rooms"); })
@@ -70,7 +77,7 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
     document.addEventListener("visibilitychange", onVis);
     return () => { document.removeEventListener("visibilitychange", onVis); sb.removeChannel(ch); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [room?.id, userId, sb]);
+  }, [baseRoom?.id, userId, sb]);
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 250);
@@ -79,7 +86,7 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
 
   // phase end: any member advances (idempotent server-side); each member logs their own focus session
   useEffect(() => {
-    if (!room || room.status !== "running" || !room.ends_at) return;
+    if (!room || room.is_public || room.status !== "running" || !room.ends_at) return;
     if (roomRemaining(room, now) > 0 || advancedFor.current === room.ends_at) return;
     advancedFor.current = room.ends_at;
     const endsAt = new Date(room.ends_at).getTime();
@@ -101,9 +108,29 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
     sb.rpc("room_advance", { p_room: room.id, p_expected_end: room.ends_at }).then(() => setTimeout(fetchRoom, 800));
   }, [room, now, sb, settings.sound, settings.volume, fetchRoom]);
 
+  // public rooms: the phase is clock-derived; when a focus phase we were present for ends, log it
+  const lastPhase = useRef<{ mode: Mode; ends_at: string; focus_min: number } | null>(null);
+  useEffect(() => {
+    if (!room?.is_public || !room.ends_at) return;
+    const prev = lastPhase.current;
+    lastPhase.current = { mode: room.mode, ends_at: room.ends_at, focus_min: room.focus_min };
+    if (!prev || prev.ends_at === room.ends_at) return;
+    playSound(settings.sound, settings.volume);
+    if (prev.mode !== "focus") return;
+    const endsAt = new Date(prev.ends_at).getTime();
+    const planned = prev.focus_min * 60;
+    const from = Math.max(endsAt - planned * 1000, joinedAt.current);
+    const actual = Math.round((endsAt - from) / 1000);
+    if (actual < 60 || document.visibilityState === "hidden" && Date.now() - endsAt > 5 * 60_000) return;
+    saveSession({
+      task_id: null, subject_id: null, room_id: room.id, type: "focus", planned_sec: planned, actual_sec: actual,
+      started_at: new Date(from).toISOString(), ended_at: new Date(endsAt).toISOString(), completed: actual >= planned * 0.8,
+    }).then((ok) => { if (ok) { useData.getState().bumpToday(); useData.getState().refreshGamification(); } });
+  }, [room?.is_public, room?.ends_at, room?.mode, room?.focus_min, room?.id, settings.sound, settings.volume]);
+
   async function update(patch: Partial<Room>) {
     if (!room) return;
-    setRoom({ ...room, ...patch });
+    setRoom({ ...baseRoom!, ...patch });
     const { error } = await sb.from("rooms").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", room.id);
     if (error) { toast({ kind: "error", title: "Couldn't update room", body: error.message }); fetchRoom(); }
   }
@@ -157,8 +184,13 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
         </div>
 
         <div className="text-center">
-          <h1 className="text-2xl font-semibold tracking-tight">{room.name}</h1>
-          <p className="text-sm text-muted">{isHost ? "You're the host and control the timer." : "The host controls the timer. Just focus."}</p>
+          <h1 className="text-2xl font-semibold tracking-tight">{room.emoji ? `${room.emoji} ` : ""}{room.name}</h1>
+          {isPublic ? (
+            <>
+              <p className="mt-1 flex items-center justify-center gap-1.5 text-sm text-emerald-500"><Radio size={14} className="animate-pulse" /> Live 24/7 · join any time</p>
+              {room.description && <p className="mt-1 text-sm text-muted">{room.description}</p>}
+            </>
+          ) : <p className="text-sm text-muted">{isHost ? "You're the host and control the timer." : "The host controls the timer. Just focus."}</p>}
         </div>
 
         {isHost && (
@@ -205,6 +237,7 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
       </section>
 
       <aside className="space-y-4">
+        {userId && <RoomChat sb={sb} roomId={room.id} userId={userId} isAdmin={isAdmin} className="h-[420px]" />}
         <div className="card">
           <h2 className="mb-3 flex items-center gap-2 font-medium"><Users size={16} className="text-mode" /> Online now <span className="text-muted">· {peers.length}</span></h2>
           <ul className="space-y-2">
@@ -248,10 +281,10 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
                   </motion.form>
                 )}
               </AnimatePresence>
-              <button onClick={destroy} className="btn w-full !py-2 text-red-500 hover:bg-red-500/10"><Trash2 size={14} /> Delete room</button>
             </>
           )}
-          {!isHost && <button onClick={leave} className="btn w-full !py-2 text-muted hover:bg-card2"><LogOut size={14} /> Leave room</button>}
+          {canDelete && <button onClick={destroy} className="btn w-full !py-2 text-red-500 hover:bg-red-500/10"><Trash2 size={14} /> Delete room</button>}
+          {!isHost && !isPublic && <button onClick={leave} className="btn w-full !py-2 text-muted hover:bg-card2"><LogOut size={14} /> Leave room</button>}
           <p className="text-xs text-muted">Finished focus phases count toward your stats, XP and streak.</p>
         </div>
       </aside>

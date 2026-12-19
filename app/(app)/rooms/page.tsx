@@ -3,12 +3,70 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
-import { DoorOpen, Plus, LogIn, Users, Crown, ArrowRight } from "lucide-react";
+import { DoorOpen, Plus, LogIn, Users, Crown, ArrowRight, Radio } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useData } from "@/stores/data";
 import { toast } from "@/stores/toast";
 import { MODE_LABEL } from "@/lib/types";
-import type { Room } from "@/lib/rooms";
+import { livePhase, type Room } from "@/lib/rooms";
+import { fmt } from "@/components/TimerEngine";
+
+type PublicRoom = Pick<Room, "id" | "code" | "name" | "description" | "emoji" | "focus_min" | "short_min" | "long_min" | "long_every" | "anchor_at"> & { members: number; joined: boolean };
+
+function PublicRooms() {
+  const [rooms, setRooms] = useState<PublicRoom[] | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    createClient().rpc("public_rooms").then(({ data }) => setRooms(data ?? []));
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  if (rooms && rooms.length === 0) return null;
+  return (
+    <section className="space-y-3">
+      <h2 className="flex items-center gap-2 font-medium"><Radio size={16} className="text-emerald-500" /> Live public rooms <span className="text-xs font-normal text-muted">· always on, anyone can join</span></h2>
+      {rooms === null ? (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{[0, 1, 2].map((i) => <div key={i} className="card h-36 animate-pulse" />)}</div>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {rooms.map((r, i) => {
+            const ph = livePhase(r, now);
+            const focus = ph.mode === "focus";
+            return (
+              <motion.div key={r.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}>
+                <Link href={`/rooms/${r.code}`} className="card group relative block h-full overflow-hidden !rounded-2xl hover:border-line-strong">
+                  <div className="absolute -right-8 -top-8 h-24 w-24 rounded-full opacity-25 blur-2xl" style={{ background: focus ? "var(--accent)" : "var(--short)" }} />
+                  <div className="relative flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="truncate font-medium">{r.emoji ? `${r.emoji} ` : ""}{r.name}</div>
+                      {r.description && <div className="mt-0.5 line-clamp-2 text-xs text-muted">{r.description}</div>}
+                    </div>
+                    <span className="flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium uppercase text-emerald-500">
+                      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" /> Live
+                    </span>
+                  </div>
+                  <div className="relative mt-4 flex items-end justify-between">
+                    <div>
+                      <div className="text-[10px] uppercase tracking-widest text-muted">{MODE_LABEL[ph.mode]}</div>
+                      <div className="font-mono text-2xl font-semibold tabular-nums">{fmt(ph.endsAt - now)}</div>
+                    </div>
+                    <div className="text-right text-xs text-muted">
+                      <div className="flex items-center justify-end gap-1"><Users size={12} /> {r.members} joined</div>
+                      <div>{r.focus_min}/{r.short_min} min</div>
+                    </div>
+                  </div>
+                  <div className="relative mt-3 flex items-center justify-end gap-1 text-sm text-mode">
+                    {r.joined ? "Enter" : "Join"} <ArrowRight size={14} className="transition-transform group-hover:translate-x-1" />
+                  </div>
+                </Link>
+              </motion.div>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
 
 type RoomRow = Room & { room_members: { count: number }[] };
 
@@ -23,7 +81,7 @@ export default function RoomsPage() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    createClient().from("rooms").select("*, room_members(count)").order("updated_at", { ascending: false })
+    createClient().from("rooms").select("*, room_members(count)").eq("is_public", false).order("updated_at", { ascending: false })
       .then(({ data }) => setRooms((data as RoomRow[]) ?? []));
   }, []);
 
@@ -50,6 +108,8 @@ export default function RoomsPage() {
         <h1 className="flex items-center gap-2 text-3xl font-semibold tracking-tight"><DoorOpen className="text-mode" /> Study rooms</h1>
         <p className="mt-1 text-sm text-muted">One shared timer. Study together in real time with friends or classmates.</p>
       </div>
+
+      <PublicRooms />
 
       <div className="grid gap-4 md:grid-cols-[1.4fr_1fr]">
         <form onSubmit={create} className="card space-y-3">

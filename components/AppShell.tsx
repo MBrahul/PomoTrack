@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { BarChart3, CheckSquare, Settings as Cog, Timer, LogOut, Trophy, Users, UserRound, Globe, WifiOff, DoorOpen, MessageCircle } from "lucide-react";
+import { BarChart3, CheckSquare, Settings as Cog, Timer, LogOut, Trophy, Users, UserRound, Globe, WifiOff, DoorOpen, MessageCircle, ShieldCheck } from "lucide-react";
 import { useSocial } from "@/stores/social";
 import { useData } from "@/stores/data";
 import { TimerEngine } from "@/components/TimerEngine";
@@ -29,6 +29,7 @@ const NAV = [
 function UserMenu() {
   const { profile, email } = useData();
   const requests = useSocial((s) => s.incomingRequests);
+  const isAdmin = useSocial((s) => s.isAdmin);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const path = usePathname();
@@ -44,6 +45,7 @@ function UserMenu() {
     { href: "/friends", label: requests ? `Friends · ${requests} new` : "Friends", icon: Users },
     ...(profile?.public_profile ? [{ href: `/u/${profile.username}`, label: "Public page", icon: Globe }] : []),
     { href: "/settings", label: "Settings", icon: Cog },
+    ...(isAdmin ? [{ href: "/admin", label: "Admin", icon: ShieldCheck }] : []),
   ];
   return (
     <div ref={ref} className="relative">
