@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Backdrop } from "@/components/Backdrop";
 import { PipButton } from "@/components/PipTimer";
+import { QuickDurations } from "@/components/QuickDurations";
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { Pause, Play, RotateCcw, SkipForward, Maximize2, Minimize2, CloudRain, Volume2, Target, ListTodo, Waves, Wind, VolumeX } from "lucide-react";
@@ -216,7 +217,8 @@ export default function TimerPage() {
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
       <section className="card relative flex flex-col items-center gap-7 overflow-hidden !py-9">
-        <div className="relative flex gap-1 rounded-2xl border border-line bg-card2 p-1">
+        <div className="flex items-center gap-2">
+          <div className="relative flex gap-1 rounded-2xl border border-line bg-card2 p-1">
           {(["focus", "short", "long"] as Mode[]).map((m) => (
             <button key={m} onClick={() => t.setMode(m, settings)} className={`relative rounded-xl px-4 py-2 text-sm cursor-pointer ${t.mode === m ? "text-white" : "text-muted hover:text-fg"}`}>
               {t.mode === m && (
@@ -225,6 +227,8 @@ export default function TimerPage() {
               <span className="relative">{MODE_LABEL[m]}</span>
             </button>
           ))}
+          </div>
+          <QuickDurations />
         </div>
 
         {ring}
